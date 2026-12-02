@@ -25,7 +25,7 @@
       "csp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": ["D:/Projects/MyProjects/FreedomArchive/Архив/**"]
+        "scope": ["$APPDATA/**", "$APPLOCALDATA/**", "$RESOURCE/**"]
       }
     }
   },

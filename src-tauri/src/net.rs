@@ -1,15 +1,11 @@
 use std::io::Read;
-use std::sync::Arc;
 use std::time::Duration;
 
 const BROWSER_UA: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 pub fn agent() -> Result<ureq::Agent, String> {
-    let tls = ureq::native_tls::TlsConnector::new()
-        .map_err(|err| format!("не удалось настроить HTTPS ({err})"))?;
     Ok(ureq::AgentBuilder::new()
-        .tls_connector(Arc::new(tls))
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(45))
         .redirects(8)

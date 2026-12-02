@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -135,7 +134,7 @@ pub struct Archive {
 
 impl Archive {
     pub fn open() -> Result<Self, String> {
-        Self::at(archive_root()?)
+        Self::at(default_root()?)
     }
 
     pub fn at(root: PathBuf) -> Result<Self, String> {
@@ -1140,12 +1139,7 @@ pub fn fetch_cover(url: &str) -> Result<PathBuf, String> {
         return Err("нужна ссылка http или https".into());
     }
 
-    // native-tls is never the default in ureq — it must be set on the agent,
-    // otherwise every https:// request fails with "no TLS backend".
-    let tls = ureq::native_tls::TlsConnector::new()
-        .map_err(|err| format!("не удалось настроить HTTPS ({err})"))?;
     let agent = ureq::AgentBuilder::new()
-        .tls_connector(Arc::new(tls))
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(45))
         .redirects(8)
@@ -1502,7 +1496,7 @@ fn paths_equal(left: &Path, right: &Path) -> bool {
     }
 }
 
-fn archive_root() -> Result<PathBuf, String> {
+pub fn default_root() -> Result<PathBuf, String> {
     if cfg!(debug_assertions) {
         let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let project = manifest
@@ -1617,7 +1611,7 @@ mod tests {
         let path = fetch_cover(
             "https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/PNG_transparency_demonstration_1.png/120px-PNG_transparency_demonstration_1.png",
         )
-        .expect("https download should work with native-tls connector");
+        .expect("https download should work with rustls");
         let bytes = fs::read(&path).unwrap();
         let _ = fs::remove_file(&path);
         assert!(image_kind(&bytes).is_some());

@@ -1,0 +1,19 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Freedom Archive",
+        "fullscreen": false,
+        "resizable": true,
+        "backgroundColor": "#12110f"
+      }
+    ],
+    "security": {
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPDATA/**", "$APPLOCALDATA/**", "$RESOURCE/**"]
+      }
+    }
+  }
+}

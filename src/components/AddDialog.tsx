@@ -138,7 +138,11 @@ export function AddDialog({
     setTitle((currentTitle) => currentTitle || fileStem(path));
   }
 
+  const canDesktopDrop =
+    typeof navigator !== "undefined" && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
   useEffect(() => {
+    if (!canDesktopDrop) return;
     let unlisten: (() => void) | undefined;
     let active = true;
     try {
@@ -173,9 +177,10 @@ export function AddDialog({
       active = false;
       unlisten?.();
     };
-  }, []);
+  }, [canDesktopDrop]);
 
   function dropFile(event: DragEvent) {
+    if (!canDesktopDrop) return;
     event.preventDefault();
     setDragging(false);
     const file = event.dataTransfer.files[0] as (File & { path?: string }) | undefined;
@@ -237,6 +242,9 @@ export function AddDialog({
     }
   }
 
+  const preferTouch =
+    typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
   return (
     <div className="backdrop" onMouseDown={onClose}>
       <form
@@ -264,164 +272,171 @@ export function AddDialog({
           </button>
         </header>
 
-        <div className="add-layout">
-          <div className="add-photo">
-            <button
-              type="button"
-              className={[
-                "add-frame",
-                dragging ? "over" : "",
-                mode === "link" ? "link-mode" : "",
-                preview ? "has-image" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              onClick={chooseFile}
-              disabled={mode === "link"}
-              onDragEnter={(event) => {
-                event.preventDefault();
-                setDragging(true);
-              }}
-              onDragOver={(event) => {
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "copy";
-                setDragging(true);
-              }}
-              onDragLeave={(event) => {
-                event.preventDefault();
-                setDragging(false);
-              }}
-              onDrop={dropFile}
-            >
-              <PhotoPreview src={preview} />
-              {mode !== "link" && (
-                <span className="add-frame-caption">
-                  {dragging
-                    ? "Отпустите файл"
-                    : sourcePath
-                      ? "Сменить обложку"
-                      : "Выбрать или перетащить"}
-                </span>
-              )}
-            </button>
+        <div className="add-body">
+          <div className="add-layout">
+            <div className="add-photo">
+              <div className="add-source">
+                <div className="place-subs add-modes-bar" role="group" aria-label="Источник обложки">
+                  <button
+                    type="button"
+                    className={mode === "file" ? "place-sub on" : "place-sub"}
+                    onClick={() => setMode("file")}
+                  >
+                    Файл
+                  </button>
+                  <button
+                    type="button"
+                    className={mode === "link" ? "place-sub on" : "place-sub"}
+                    onClick={() => setMode("link")}
+                  >
+                    Ссылка
+                  </button>
+                </div>
+                {mode === "link" ? (
+                  <input
+                    type="url"
+                    inputMode="url"
+                    className="add-link"
+                    placeholder="https://"
+                    value={link}
+                    onChange={(event) => {
+                      setLink(event.target.value);
+                      setMode("link");
+                    }}
+                  />
+                ) : (
+                  <p className="hint add-source-hint">
+                    {sourcePath ? fileStem(sourcePath) : preferTouch ? "Выберите из галереи" : "Файл с диска"}
+                  </p>
+                )}
+              </div>
 
-            {rated && (
-              <div className="add-score">
-                <Stars value={rating} onChange={setRating} />
-              </div>
-            )}
-            {tiered && (
-              <div className="add-score">
-                <TierPicker
-                  value={rating}
-                  onChange={droppedLocked ? undefined : chooseTier}
-                  locked={droppedLocked}
-                />
-              </div>
-            )}
+              <button
+                type="button"
+                className={[
+                  "add-frame",
+                  dragging ? "over" : "",
+                  mode === "link" ? "link-mode" : "",
+                  preview ? "has-image" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                onClick={chooseFile}
+                disabled={mode === "link"}
+                onDragEnter={(event) => {
+                  event.preventDefault();
+                  setDragging(true);
+                }}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "copy";
+                  setDragging(true);
+                }}
+                onDragLeave={(event) => {
+                  event.preventDefault();
+                  setDragging(false);
+                }}
+                onDrop={dropFile}
+              >
+                <PhotoPreview src={preview} />
+                {mode !== "link" && (
+                  <span className="add-frame-caption">
+                    {dragging
+                      ? "Отпустите файл"
+                      : sourcePath
+                        ? "Сменить обложку"
+                        : canDesktopDrop
+                          ? "Выбрать или перетащить"
+                          : "Выбрать из галереи"}
+                  </span>
+                )}
+              </button>
 
-            <div className="add-source">
-              <div className="place-subs add-modes-bar" role="group" aria-label="Источник обложки">
-                <button
-                  type="button"
-                  className={mode === "file" ? "place-sub on" : "place-sub"}
-                  onClick={() => setMode("file")}
-                >
-                  Файл
-                </button>
-                <button
-                  type="button"
-                  className={mode === "link" ? "place-sub on" : "place-sub"}
-                  onClick={() => setMode("link")}
-                >
-                  Ссылка
-                </button>
-              </div>
-              {mode === "link" ? (
-                <input
-                  type="url"
-                  inputMode="url"
-                  className="add-link"
-                  placeholder="https://"
-                  value={link}
-                  onChange={(event) => {
-                    setLink(event.target.value);
-                    setMode("link");
-                  }}
-                />
-              ) : (
-                <p className="hint">{sourcePath ? fileStem(sourcePath) : "Файл с диска"}</p>
+              {rated && (
+                <div className="add-score">
+                  <Stars value={rating} onChange={setRating} />
+                </div>
               )}
+              {tiered && (
+                <div className="add-score">
+                  <TierPicker
+                    value={rating}
+                    onChange={droppedLocked ? undefined : chooseTier}
+                    locked={droppedLocked}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="add-fields">
+              <section className="add-sheet">
+                <label className="add-field">
+                  <span className="editor-label">Название</span>
+                  <input
+                    className="add-title"
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    placeholder="Как называется"
+                    required
+                    autoFocus={!preferTouch}
+                  />
+                </label>
+
+                <div className="add-pair">
+                  <label className="add-field">
+                    <span className="editor-label">Второе название</span>
+                    <input
+                      value={altTitle}
+                      onChange={(event) => setAltTitle(event.target.value)}
+                      placeholder="Альтернативное"
+                    />
+                  </label>
+                  <label className="add-field">
+                    <span className="editor-label">Дата выхода</span>
+                    <input
+                      value={released}
+                      onChange={(event) => setReleased(event.target.value)}
+                      placeholder="2024"
+                      inputMode="numeric"
+                    />
+                  </label>
+                </div>
+                {category === "игры" && (
+                  <>
+                    <label className="add-field">
+                      <span className="editor-label">Время прохождения</span>
+                      <input
+                        value={playtime}
+                        onChange={(event) => setPlaytime(event.target.value)}
+                        placeholder="например 40 ч"
+                      />
+                    </label>
+                    <label className="add-check">
+                      <input
+                        type="checkbox"
+                        checked={ntfs}
+                        onChange={(event) => setNtfs(event.target.checked)}
+                      />
+                      <span>NTFS</span>
+                    </label>
+                  </>
+                )}
+              </section>
+
+              <section className="add-sheet">
+                <p className="editor-label">Полка</p>
+                <PlacementPicker
+                  category={category}
+                  subcategory={subcategory}
+                  onCategory={chooseCategory}
+                  onSubcategory={chooseSubcategory}
+                />
+              </section>
             </div>
           </div>
 
-          <div className="add-fields">
-            <section className="add-sheet">
-              <label className="add-field">
-                <span className="editor-label">Название</span>
-                <input
-                  className="add-title"
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  placeholder="Как называется"
-                  required
-                  autoFocus
-                />
-              </label>
-
-              <div className="add-pair">
-                <label className="add-field">
-                  <span className="editor-label">Второе название</span>
-                  <input
-                    value={altTitle}
-                    onChange={(event) => setAltTitle(event.target.value)}
-                    placeholder="Альтернативное"
-                  />
-                </label>
-                <label className="add-field">
-                  <span className="editor-label">Дата выхода</span>
-                  <input
-                    value={released}
-                    onChange={(event) => setReleased(event.target.value)}
-                    placeholder="2024"
-                  />
-                </label>
-              </div>
-              {category === "игры" && (
-                <>
-                  <label className="add-field">
-                    <span className="editor-label">Время прохождения</span>
-                    <input
-                      value={playtime}
-                      onChange={(event) => setPlaytime(event.target.value)}
-                      placeholder="например 40 ч"
-                    />
-                  </label>
-                  <label className="add-check">
-                    <input
-                      type="checkbox"
-                      checked={ntfs}
-                      onChange={(event) => setNtfs(event.target.checked)}
-                    />
-                    <span>NTFS</span>
-                  </label>
-                </>
-              )}
-            </section>
-
-            <section className="add-sheet">
-              <p className="editor-label">Полка</p>
-              <PlacementPicker
-                category={category}
-                subcategory={subcategory}
-                onCategory={chooseCategory}
-                onSubcategory={chooseSubcategory}
-              />
-            </section>
-          </div>
+          {error && <p className="error">{error}</p>}
         </div>
-
-        {error && <p className="error">{error}</p>}
 
         <footer className="dialog-actions add-foot">
           <button type="button" className="ghost" disabled={busy} onClick={onClose}>

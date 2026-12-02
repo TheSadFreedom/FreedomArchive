@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
 import { errorText, listEntries } from "./api";
 import { AddDialog } from "./components/AddDialog";
 import { CatalogMenu, DeleteDialog, MoveDialog } from "./components/CatalogMenu";
@@ -46,8 +46,11 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [homeQuery, setHomeQuery] = useState("");
+  const [catalogQuery, setCatalogQuery] = useState("");
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
@@ -58,6 +61,7 @@ export default function App() {
   const [sortKey, setSortKey] = useState<SortKey>("title");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [ntfsFilter, setNtfsFilter] = useState<NtfsFilter>("on");
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
   const reload = useCallback(async (nextPath?: string) => {
     const next = await listEntries();
@@ -90,6 +94,14 @@ export default function App() {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
+      if (sortMenuOpen) {
+        setSortMenuOpen(false);
+        return;
+      }
+      if (navOpen) {
+        setNavOpen(false);
+        return;
+      }
       setAdding(false);
       if (editing) {
         setEditing(false);
@@ -100,7 +112,32 @@ export default function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, selectedPath]);
+  }, [editing, selectedPath, navOpen, sortMenuOpen]);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    function onPointer(event: PointerEvent) {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (document.getElementById("nav-menu")?.contains(target)) return;
+      if (document.getElementById("menu-fab")?.contains(target)) return;
+      setNavOpen(false);
+    }
+    window.addEventListener("pointerdown", onPointer);
+    return () => window.removeEventListener("pointerdown", onPointer);
+  }, [navOpen]);
+
+  useEffect(() => {
+    if (!sortMenuOpen) return;
+    function onPointer(event: PointerEvent) {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (document.getElementById("catalog-sort-wrap")?.contains(target)) return;
+      setSortMenuOpen(false);
+    }
+    window.addEventListener("pointerdown", onPointer);
+    return () => window.removeEventListener("pointerdown", onPointer);
+  }, [sortMenuOpen]);
 
   const current = categoryId ? categoryById(categoryId) : undefined;
   const subs = current?.subcategories ?? [];
@@ -148,6 +185,21 @@ export default function App() {
     return filtered.slice().sort((left, right) => compareEntries(left, right, sortKey, sortDir));
   }, [categoryEntries, filterSub, sortKey, sortDir]);
 
+  const catalogNeedle = catalogQuery.trim().toLocaleLowerCase("ru");
+  const visibleEntries = useMemo(() => {
+    if (!catalogNeedle) return pageEntries;
+    return pageEntries.filter((entry) => {
+      const shown = displayTitle(entry.title).toLocaleLowerCase("ru");
+      const stored = entry.title.toLocaleLowerCase("ru");
+      const alt = (entry.fields.altTitle ?? "").toLocaleLowerCase("ru");
+      return (
+        shown.includes(catalogNeedle) ||
+        stored.includes(catalogNeedle) ||
+        alt.includes(catalogNeedle)
+      );
+    });
+  }, [pageEntries, catalogNeedle]);
+
   const showRatingSort = !current || usesScore(current.id);
   const sortOptions: { key: SortKey; label: string }[] = [
     { key: "title", label: "Название" },
@@ -156,6 +208,10 @@ export default function App() {
       ? [{ key: "rating" as const, label: current && usesTier(current.id) ? "Tier" : "Оценка" }]
       : []),
   ];
+  const activeSortLabel =
+    sortOptions.find((item) => item.key === sortKey)?.label ?? "Название";
+  const ntfsShortLabel =
+    ntfsFilter === "off" ? "без NTFS" : ntfsFilter === "only" ? "только NTFS" : "NTFS";
 
   useEffect(() => {
     if (!showRatingSort && sortKey === "rating") {
@@ -172,6 +228,40 @@ export default function App() {
     setSortKey(key);
     setSortDir(defaultSortDir(key));
   }
+
+  function cycleNtfs() {
+    setNtfsFilter((mode) => (mode === "on" ? "off" : mode === "off" ? "only" : "on"));
+  }
+
+  function onCatalogSwipeStart(event: TouchEvent<HTMLElement>) {
+    if (subs.length < 2) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    swipeStart.current = { x: touch.clientX, y: touch.clientY };
+  }
+
+  function onCatalogSwipeEnd(event: TouchEvent<HTMLElement>) {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || subs.length < 2) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+    const index = subs.findIndex((item) => item.id === filterSub);
+    if (index < 0) return;
+    const next = dx < 0 ? Math.min(subs.length - 1, index + 1) : Math.max(0, index - 1);
+    if (next !== index) setSubcategory(subs[next].id);
+  }
+
+  useEffect(() => {
+    if (!filterSub) return;
+    const node = document.querySelector<HTMLElement>(
+      `.catalog-tab[aria-selected="true"], .catalog-subs .place-sub.on`,
+    );
+    node?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  }, [filterSub, categoryId]);
 
   const homeNeedle = homeQuery.trim().toLocaleLowerCase("ru");
   const homeResults = useMemo(() => {
@@ -217,12 +307,17 @@ export default function App() {
 
   function openHome() {
     setCategoryId(null);
+    setCatalogQuery("");
+    setSortMenuOpen(false);
     setEditing(false);
     setSelectedPath(null);
+    setNavOpen(false);
   }
 
   function openCategory(id: string) {
     setCategoryId(id);
+    setCatalogQuery("");
+    setSortMenuOpen(false);
     setSubcategory(categoryById(id)?.subcategories?.[0]?.id ?? "");
     if (usesScore(id)) {
       setSortKey("rating");
@@ -233,7 +328,11 @@ export default function App() {
     }
     setEditing(false);
     setSelectedPath(null);
+    setNavOpen(false);
   }
+
+  const mainCategories = categories.filter((item) => !bottomMenu.has(item.id));
+  const tailCategories = categories.filter((item) => bottomMenu.has(item.id));
 
   async function afterChange(nextPath?: string) {
     try {
@@ -251,6 +350,9 @@ export default function App() {
     const rated = usesRating(entry.category);
     const tiered = usesTier(entry.category);
     const tier = tiered ? tierOf(entry.rating) : null;
+    const scoreBit =
+      rated && entry.rating > 0 ? String(entry.rating) : tier ? `Tier ${tier}` : null;
+    const subline = [year ? String(year) : null, scoreBit].filter(Boolean).join(" · ");
     return (
       <button
         type="button"
@@ -293,6 +395,7 @@ export default function App() {
         </span>
         <span className="poster-meta">
           <span className="poster-title">{displayTitle(entry.title)}</span>
+          {subline ? <span className="poster-subline">{subline}</span> : null}
           {alt ? <span className="poster-alt">{alt}</span> : null}
           {options?.place ? <span className="poster-place">{options.place}</span> : null}
           {released && (!year || released !== String(year)) ? (
@@ -372,13 +475,110 @@ export default function App() {
       <div className="main">
         {current && (
           <header className="topbar">
-            <div className="title-row">
+            <div className="title-row topbar-desktop">
               <h1>{current.title}</h1>
               <p className="brand">
                 {`${pageEntries.length} ${recordsLabel(pageEntries.length)}`}
               </p>
             </div>
-            <div className="catalog-tools">
+
+            <label className="catalog-search topbar-mobile">
+              <svg className="catalog-search-loupe" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="10.2" cy="10.2" r="5.7" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                <path
+                  d="M14.5 14.5 19.2 19.2"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <input
+                value={catalogQuery}
+                onChange={(event) => setCatalogQuery(event.target.value)}
+                placeholder={`Поиск в «${current.title}»`}
+                aria-label={`Поиск в ${current.title}`}
+              />
+            </label>
+
+            {subs.length > 0 && (
+              <div className="catalog-tabs topbar-mobile" role="tablist" aria-label="Подкатегория">
+                {subs.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    className={filterSub === item.id ? "catalog-tab on" : "catalog-tab"}
+                    aria-selected={filterSub === item.id}
+                    onClick={() => setSubcategory(item.id)}
+                  >
+                    {item.title}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="catalog-toolbar topbar-mobile">
+              <span className="catalog-toolbar-count">{`${visibleEntries.length} всего`}</span>
+              <div className="catalog-toolbar-actions">
+                {current.id === "игры" && (
+                  <button
+                    type="button"
+                    className="catalog-toolbar-btn"
+                    onClick={cycleNtfs}
+                    aria-label={`NTFS: ${ntfsShortLabel}`}
+                    title={ntfsShortLabel}
+                  >
+                    {ntfsShortLabel}
+                  </button>
+                )}
+                <div id="catalog-sort-wrap" className="catalog-sort-wrap">
+                  <button
+                    type="button"
+                    className="catalog-toolbar-btn catalog-sort-trigger"
+                    aria-expanded={sortMenuOpen}
+                    aria-haspopup="listbox"
+                    onClick={() => setSortMenuOpen((open) => !open)}
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M7 6h10v2H7V6Zm2 5h6v2H9v-2Zm2 5h2v2h-2v-2Z"
+                      />
+                    </svg>
+                    <span>
+                      {activeSortLabel}
+                      <span className="catalog-sort-dir">{sortDir === "asc" ? " ↑" : " ↓"}</span>
+                    </span>
+                  </button>
+                  {sortMenuOpen && (
+                    <div className="catalog-sort-menu" role="listbox" aria-label="Сортировка">
+                      {sortOptions.map((item) => {
+                        const on = sortKey === item.key;
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            role="option"
+                            aria-selected={on}
+                            className={on ? "on" : undefined}
+                            onClick={() => {
+                              chooseSort(item.key);
+                              setSortMenuOpen(false);
+                            }}
+                          >
+                            {item.label}
+                            {on ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="catalog-tools topbar-desktop">
               {subs.length > 0 && (
                 <div className="place-subs catalog-subs" role="tablist" aria-label="Подкатегория">
                   {subs.map((item) => (
@@ -397,27 +597,29 @@ export default function App() {
                 </div>
               )}
               {current.id === "игры" && (
-                <div className="catalog-sort" role="group" aria-label="Показывать NTFS">
+                <div className="catalog-sort catalog-ntfs" role="group" aria-label="Показывать NTFS">
                   {(
                     [
-                      ["on", "NTFS вкл"],
-                      ["off", "NTFS выкл"],
-                      ["only", "только NTFS"],
+                      ["on", "NTFS вкл", "Вкл"],
+                      ["off", "NTFS выкл", "Выкл"],
+                      ["only", "только NTFS", "Только"],
                     ] as const
-                  ).map(([mode, label]) => (
+                  ).map(([mode, full, short]) => (
                     <button
                       key={mode}
                       type="button"
                       className={ntfsFilter === mode ? "catalog-sort-btn on" : "catalog-sort-btn"}
                       aria-pressed={ntfsFilter === mode}
+                      aria-label={full}
                       onClick={() => setNtfsFilter(mode)}
                     >
-                      {label}
+                      <span className="catalog-label-full">{full}</span>
+                      <span className="catalog-label-short">{short}</span>
                     </button>
                   ))}
                 </div>
               )}
-              <div className="catalog-sort" role="group" aria-label="Сортировка">
+              <div className="catalog-sort catalog-order" role="group" aria-label="Сортировка">
                 {sortOptions.map((item) => {
                   const on = sortKey === item.key;
                   return (
@@ -498,18 +700,22 @@ export default function App() {
             className="page catalog"
             role="tabpanel"
             aria-labelledby={`tab-${current.id}`}
+            onTouchStart={onCatalogSwipeStart}
+            onTouchEnd={onCatalogSwipeEnd}
           >
             <div className="catalog-main">
               {error && <p className="error banner">{error}</p>}
 
               {loading ? (
                 <p className="empty-state">Открываю полку…</p>
-              ) : pageEntries.length > 0 ? (
+              ) : visibleEntries.length > 0 ? (
                 <ul className="grid">
-                  {pageEntries.map((entry) => (
+                  {visibleEntries.map((entry) => (
                     <li key={entry.relativePath}>{posterCard(entry, { menu: true })}</li>
                   ))}
                 </ul>
+              ) : catalogNeedle ? (
+                <p className="empty-state">Ничего не найдено</p>
               ) : null}
             </div>
           </section>
@@ -601,6 +807,55 @@ export default function App() {
           />
         )}
       </div>
+      {navOpen && (
+        <div id="nav-menu" className="nav-menu" role="menu" aria-label="Категории">
+          <button
+            type="button"
+            role="menuitem"
+            className={current ? "nav-menu-item" : "nav-menu-item on"}
+            onClick={openHome}
+          >
+            <HomeIcon />
+            <span className="nav-menu-label">Главная</span>
+            <span className="nav-menu-qty">{entries.length}</span>
+          </button>
+          {mainCategories.map((item) => {
+            const count = counts.get(item.id) ?? 0;
+            const selected = item.id === current?.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitem"
+                className={selected ? "nav-menu-item on" : "nav-menu-item"}
+                onClick={() => openCategory(item.id)}
+              >
+                <CategoryIcon id={item.id} />
+                <span className="nav-menu-label">{item.title}</span>
+                <span className="nav-menu-qty">{count}</span>
+              </button>
+            );
+          })}
+          {tailCategories.length > 0 && <hr className="nav-menu-sep" />}
+          {tailCategories.map((item) => {
+            const count = counts.get(item.id) ?? 0;
+            const selected = item.id === current?.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitem"
+                className={selected ? "nav-menu-item on" : "nav-menu-item"}
+                onClick={() => openCategory(item.id)}
+              >
+                <CategoryIcon id={item.id} />
+                <span className="nav-menu-label">{item.title}</span>
+                <span className="nav-menu-qty">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="corner-actions">
         <button type="button" className="add-fab" aria-label="Добавить" onClick={() => setAdding(true)}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -627,6 +882,23 @@ export default function App() {
             </svg>
           </button>
         )}
+        <button
+          type="button"
+          id="menu-fab"
+          className="menu-fab"
+          aria-label="Меню"
+          title="Меню"
+          aria-expanded={navOpen}
+          aria-controls="nav-menu"
+          onClick={() => setNavOpen((open) => !open)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M4.5 6.75h15v1.8h-15v-1.8Zm0 4.35h15v1.8h-15v-1.8Zm0 4.35h15v1.8h-15v-1.8Z"
+            />
+          </svg>
+        </button>
       </div>
     </div>
   );

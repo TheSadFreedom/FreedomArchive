@@ -128,7 +128,21 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let archive = Archive::open()?;
+            let root = {
+                #[cfg(mobile)]
+                {
+                    app.path()
+                        .app_data_dir()
+                        .map_err(|err| err.to_string())?
+                        .join("Архив")
+                }
+                #[cfg(desktop)]
+                {
+                    let _ = app;
+                    archive::default_root()?
+                }
+            };
+            let archive = Archive::at(root)?;
             archive.ensure_tree()?;
             app.asset_protocol_scope()
                 .allow_directory(archive.root(), true)?;
