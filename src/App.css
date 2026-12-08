@@ -110,12 +110,15 @@ textarea:focus-visible {
 }
 
 .rail-toggle {
+  position: absolute;
+  top: 14px;
+  left: 15px;
+  z-index: 2;
   display: grid;
   place-items: center;
-  align-self: flex-end;
   width: 42px;
   height: 42px;
-  margin: 0 2px 4px;
+  margin: 0;
   border-radius: 12px;
   color: #b7b2a8;
 }
@@ -125,9 +128,8 @@ textarea:focus-visible {
   color: var(--text);
 }
 
-.rail.collapsed .rail-toggle {
-  align-self: center;
-  margin-inline: 0;
+.rail-nav {
+  margin-top: 50px;
 }
 
 .rail.collapsed .nav-menu-label,
@@ -1796,54 +1798,91 @@ button.nav-menu-item {
   margin: 0;
   padding: 1.6rem;
   border: 0;
-  background: rgba(5, 8, 6, 0.86);
-  backdrop-filter: blur(16px);
+  background:
+    radial-gradient(900px 520px at 50% 42%, rgba(214, 255, 74, 0.08), transparent 62%),
+    rgba(4, 5, 6, 0.82);
+  backdrop-filter: blur(22px) saturate(1.15);
   cursor: zoom-out;
   text-align: left;
 }
 
 .cover-zoom-panel {
   display: grid;
-  grid-template-columns: auto minmax(14rem, 22rem);
-  gap: 1.35rem 1.6rem;
-  align-items: end;
-  max-width: min(960px, 100%);
+  grid-template-columns: auto minmax(18rem, 26rem);
+  gap: 1.75rem 2.1rem;
+  align-items: center;
+  max-width: min(1040px, 100%);
+  padding: 1.15rem;
+  border-radius: 1.5rem;
+  background: linear-gradient(180deg, rgba(28, 29, 32, 0.92), rgba(14, 15, 16, 0.94));
+  border: 1px solid rgba(243, 241, 236, 0.08);
+  box-shadow:
+    0 40px 100px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
   cursor: default;
+  animation: rise 240ms ease;
+}
+
+.cover-zoom-stage {
+  position: relative;
+  display: grid;
+}
+
+.cover-zoom-stage::before {
+  content: "";
+  position: absolute;
+  inset: 12% 8%;
+  background: rgba(214, 255, 74, 0.16);
+  filter: blur(36px);
+  z-index: 0;
 }
 
 .cover-zoom-image {
-  max-width: min(52vw, 420px);
-  max-height: min(86vh, 640px);
+  position: relative;
+  z-index: 1;
+  max-width: min(42vw, 360px);
+  max-height: min(78vh, 580px);
   width: auto;
   height: auto;
   object-fit: contain;
-  border-radius: 0.55rem;
-  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.55);
+  border-radius: 1.05rem;
+  box-shadow:
+    0 24px 50px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
   pointer-events: none;
 }
 
 .cover-zoom-info {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  align-items: flex-start;
+  gap: 0.75rem;
   min-width: 0;
-  padding-bottom: 0.2rem;
+  padding: 0.45rem 0.7rem 0.45rem 0.2rem;
+}
+
+.cover-zoom-kicker {
+  color: rgba(214, 255, 74, 0.82);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .cover-zoom-title {
   color: var(--text);
   font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  font-size: clamp(1.35rem, 2.4vw, 2rem);
+  font-size: clamp(1.8rem, 3vw, 2.6rem);
   font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.18;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .cover-zoom-alt {
-  color: rgba(243, 241, 236, 0.62);
-  font-size: clamp(0.95rem, 1.4vw, 1.15rem);
+  color: rgba(243, 241, 236, 0.58);
+  font-size: 1.05rem;
   font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1.35;
@@ -1851,11 +1890,46 @@ button.nav-menu-item {
   white-space: pre-wrap;
 }
 
-.cover-zoom-date {
-  color: rgba(214, 255, 74, 0.82);
-  font-size: 0.88rem;
+.cover-zoom-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.cover-zoom-chip {
+  padding: 0.32rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(243, 241, 236, 0.08);
+  color: rgba(243, 241, 236, 0.82);
+  font-size: 0.82rem;
   font-weight: 650;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
+}
+
+.cover-zoom-credits {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.45rem 0.9rem;
+  width: 100%;
+  margin-top: 0.35rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(243, 241, 236, 0.08);
+}
+
+.cover-zoom-credit {
+  display: contents;
+  color: var(--text);
+  font-size: 0.98rem;
+}
+
+.cover-zoom-credit-label {
+  color: rgba(243, 241, 236, 0.42);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  align-self: center;
 }
 
 .dialog {
