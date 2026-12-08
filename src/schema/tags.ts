@@ -144,7 +144,8 @@ export function collectFacets(
         field.key !== "episodes" &&
         field.key !== "duration" &&
         field.key !== "playtime" &&
-        field.key !== "ntfs",
+        field.key !== "ntfs" &&
+        field.key !== "cinema",
     )
     .map((field) => ({
       key: field.key,

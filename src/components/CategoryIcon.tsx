@@ -8,6 +8,7 @@ const icons: Record<string, string> = {
   книги: "/icons/book.svg",
   планы: "/icons/plans.png",
   ожидание: "/icons/wait.png",
+  анонс: "/icons/announce.svg",
   пересмотр: "/icons/rewatch.png",
   брошено: "/icons/dropped.png",
 };

@@ -1,7 +1,7 @@
 import { CategoryIcon } from "./CategoryIcon";
 import { categories, categoryById } from "../schema/categories";
 
-const queueIds = new Set(["планы", "ожидание", "пересмотр", "брошено"]);
+const queueIds = new Set(["планы", "ожидание", "анонс", "пересмотр", "брошено"]);
 
 type PlacementPickerProps = {
   category: string;

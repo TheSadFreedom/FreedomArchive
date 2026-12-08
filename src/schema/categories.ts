@@ -28,17 +28,33 @@ const released: FieldDef = { key: "released", label: "Дата выхода", ki
 
 const playtime: FieldDef = { key: "playtime", label: "Время прохождения", kind: "text" };
 
+const author: FieldDef = { key: "author", label: "Автор", kind: "text" };
+
+const director: FieldDef = { key: "director", label: "Режиссёр", kind: "text" };
+
 const infoFields: FieldDef[] = [altTitle, released];
 
-const gameFields: FieldDef[] = [...infoFields, playtime];
+const bookFields: FieldDef[] = [altTitle, author, released];
+
+const studio: FieldDef = { key: "studio", label: "Студия", kind: "text" };
+
+const screenFields: FieldDef[] = [altTitle, director, released];
+
+const animeFields: FieldDef[] = [altTitle, studio, released];
+
+const developer: FieldDef = { key: "developer", label: "Разработчик", kind: "text" };
+
+const publisher: FieldDef = { key: "publisher", label: "Издатель", kind: "text" };
+
+const gameFields: FieldDef[] = [...infoFields, developer, publisher, playtime];
 
 const queueSubs: Subcategory[] = [
-  { id: "аниме", title: "Аниме", fields: infoFields },
-  { id: "фильмы", title: "Фильмы", fields: infoFields },
-  { id: "сериалы", title: "Сериалы", fields: infoFields },
-  { id: "мультфильмы", title: "Мультфильмы", fields: infoFields },
-  { id: "мультсериалы", title: "Мультсериалы", fields: infoFields },
-  { id: "книги", title: "Книги", fields: infoFields },
+  { id: "аниме", title: "Аниме", fields: animeFields },
+  { id: "фильмы", title: "Фильмы", fields: screenFields },
+  { id: "сериалы", title: "Сериалы", fields: screenFields },
+  { id: "мультфильмы", title: "Мультфильмы", fields: screenFields },
+  { id: "мультсериалы", title: "Мультсериалы", fields: screenFields },
+  { id: "книги", title: "Книги", fields: bookFields },
 ];
 
 export const RATINGS = [0, 1, 2, 3, 4, 5] as const;
@@ -67,12 +83,12 @@ export const categories: Category[] = [
     id: "аниме",
     title: "Аниме",
     subcategories: [
-      { id: "сериалы", title: "Сериалы" },
-      { id: "фильмы", title: "Фильмы" },
+      { id: "сериалы", title: "Сериалы", fields: animeFields },
+      { id: "фильмы", title: "Фильмы", fields: animeFields },
       { id: "ova", title: "OVA" },
       { id: "хентай", title: "Хентай" },
     ],
-    fields: infoFields,
+    fields: animeFields,
   },
   {
     id: "манга",
@@ -81,14 +97,14 @@ export const categories: Category[] = [
       { id: "манга", title: "Манга" },
       { id: "хентай", title: "Хентай" },
     ],
-    fields: infoFields,
+    fields: bookFields,
   },
   {
     id: "кино",
     title: "Кино",
     subcategories: [
-      { id: "фильмы", title: "Фильмы" },
-      { id: "сериалы", title: "Сериалы" },
+      { id: "фильмы", title: "Фильмы", fields: screenFields },
+      { id: "сериалы", title: "Сериалы", fields: screenFields },
     ],
     fields: infoFields,
   },
@@ -96,24 +112,25 @@ export const categories: Category[] = [
     id: "мульт",
     title: "Мульт",
     subcategories: [
-      { id: "мультфильмы", title: "Мультфильмы" },
-      { id: "мультсериалы", title: "Мультсериалы" },
+      { id: "мультфильмы", title: "Мультфильмы", fields: screenFields },
+      { id: "мультсериалы", title: "Мультсериалы", fields: screenFields },
     ],
     fields: infoFields,
   },
   {
     id: "стендап",
     title: "Стендап",
-    fields: infoFields,
+    fields: bookFields,
   },
   {
     id: "книги",
     title: "Книги",
-    fields: infoFields,
+    fields: bookFields,
   },
   ...[
     { id: "планы", title: "Планы" },
     { id: "ожидание", title: "Ожидание" },
+    { id: "анонс", title: "Анонс" },
     { id: "пересмотр", title: "Пересмотр" },
     { id: "брошено", title: "Брошено" },
   ].map(
@@ -191,4 +208,55 @@ export function isGameNtfs(fields: Record<string, string> | undefined): boolean 
   return (fields?.ntfs ?? "").trim() === "1";
 }
 
-export type NtfsFilter = "on" | "off" | "only";
+export function isCinema(fields: Record<string, string> | undefined): boolean {
+  return (fields?.cinema ?? "").trim() === "1";
+}
+
+export function filmFranchise(fields: Record<string, string> | undefined): string {
+  return (fields?.franchise ?? "").trim();
+}
+
+export function isBook(category: string | null | undefined, subcategory: string | null | undefined): boolean {
+  return category === "книги" || subcategory === "книги";
+}
+
+export function usesAuthor(category: string | null | undefined, subcategory: string | null | undefined): boolean {
+  return isBook(category, subcategory) || category === "стендап" || category === "манга";
+}
+
+const SCREEN_SUBS = new Set(["фильмы", "сериалы", "мультфильмы", "мультсериалы"]);
+
+export function usesStudio(category: string | null | undefined, subcategory: string | null | undefined): boolean {
+  return category === "аниме" || subcategory === "аниме";
+}
+
+export function usesDirector(
+  category: string | null | undefined,
+  subcategory: string | null | undefined,
+): boolean {
+  if (category === "аниме") return false;
+  return Boolean(subcategory && SCREEN_SUBS.has(subcategory));
+}
+
+export const FILM_SUB = "фильмы";
+export const TOON_FILM_SUB = "мультфильмы";
+
+export function usesCinema(category: string | null | undefined, subcategory: string | null | undefined): boolean {
+  if (category === "кино" && subcategory === FILM_SUB) return true;
+  return category === "мульт" && subcategory === TOON_FILM_SUB;
+}
+
+const SHOW_SUB = "сериалы";
+
+export function usesFranchise(category: string | null | undefined, subcategory: string | null | undefined): boolean {
+  if (!subcategory) return false;
+  if (category === "аниме") return true;
+  if (category === "кино") return subcategory === FILM_SUB || subcategory === SHOW_SUB;
+  return subcategory === FILM_SUB;
+}
+
+export function inFranchiseShelf(category: string, subcategory: string | null | undefined): boolean {
+  return usesFranchise(category, subcategory);
+}
+
+export type NtfsFilter = "on" | "off";

@@ -9,6 +9,11 @@ import { TierPicker } from "./TierPicker";
 import {
   categories,
   categoryById,
+  usesAuthor,
+  usesDirector,
+  usesStudio,
+  usesCinema,
+  usesFranchise,
   GAME_DROPPED_SUB,
   GAME_TIER_F,
   placement,
@@ -21,6 +26,10 @@ import { fileStem as archiveStem, releaseYear } from "../title";
 type AddDialogProps = {
   initialCategory?: string;
   initialSubcategory?: string;
+  initialCinema?: boolean;
+  initialNtfs?: boolean;
+  initialFranchise?: string;
+  franchises?: string[];
   onClose: () => void;
   onAdded: (entry: Entry) => Promise<void>;
 };
@@ -56,6 +65,10 @@ function PhotoPreview({ src }: { src: string }) {
 export function AddDialog({
   initialCategory,
   initialSubcategory,
+  initialCinema = false,
+  initialNtfs = false,
+  initialFranchise = "",
+  franchises = [],
   onClose,
   onAdded,
 }: AddDialogProps) {
@@ -65,9 +78,16 @@ export function AddDialog({
   const [mode, setMode] = useState<"file" | "link">("file");
   const [title, setTitle] = useState("");
   const [altTitle, setAltTitle] = useState("");
+  const [author, setAuthor] = useState("");
+  const [director, setDirector] = useState("");
+  const [studio, setStudio] = useState("");
   const [released, setReleased] = useState("");
   const [playtime, setPlaytime] = useState("");
-  const [ntfs, setNtfs] = useState(false);
+  const [developer, setDeveloper] = useState("");
+  const [publisher, setPublisher] = useState("");
+  const [ntfs, setNtfs] = useState(initialNtfs);
+  const [cinema, setCinema] = useState(initialCinema);
+  const [franchise, setFranchise] = useState(initialFranchise);
   const [category, setCategory] = useState(start.id);
   const [subcategory, setSubcategory] = useState(
     initialSubcategory && start.subcategories?.some((item) => item.id === initialSubcategory)
@@ -114,12 +134,26 @@ export function AddDialog({
     else if (usesTier(id)) setRating((value) => (value === GAME_TIER_F ? 0 : Math.min(7, value)));
     else if (usesRating(id)) setRating((value) => Math.min(5, value));
     else setRating(0);
-    if (id !== "игры") setNtfs(false);
+    if (id !== "игры") {
+      setNtfs(false);
+      setDeveloper("");
+      setPublisher("");
+    }
+    if (!usesCinema(id, nextSub)) setCinema(false);
+    if (!usesFranchise(id, nextSub)) setFranchise("");
+    if (!usesAuthor(id, nextSub)) setAuthor("");
+    if (!usesDirector(id, nextSub)) setDirector("");
+    if (!usesStudio(id, nextSub)) setStudio("");
   }
 
   function chooseSubcategory(id: string) {
     setSubcategory(id);
     if (category === "игры" && id === GAME_DROPPED_SUB) setRating(GAME_TIER_F);
+    if (!usesCinema(category, id)) setCinema(false);
+    if (!usesFranchise(category, id)) setFranchise("");
+    if (!usesAuthor(category, id)) setAuthor("");
+    if (!usesDirector(category, id)) setDirector("");
+    if (!usesStudio(category, id)) setStudio("");
   }
 
   function chooseTier(value: number) {
@@ -232,8 +266,15 @@ export function AddDialog({
       };
       if (category === "игры") {
         card.playtime = playtime.trim();
+        card.developer = developer.trim();
+        card.publisher = publisher.trim();
         card.ntfs = ntfs ? "1" : "";
       }
+      if (usesAuthor(category, nextSub)) card.author = author.trim();
+      if (usesDirector(category, nextSub)) card.director = director.trim();
+      if (usesStudio(category, nextSub)) card.studio = studio.trim();
+      if (usesFranchise(category, nextSub)) card.franchise = franchise.trim();
+      if (usesCinema(category, nextSub)) card.cinema = cinema ? "1" : "";
       entry = await updateCard(entry.relativePath, card);
       await onAdded(entry);
     } catch (caught) {
@@ -304,11 +345,9 @@ export function AddDialog({
                       setMode("link");
                     }}
                   />
-                ) : (
-                  <p className="hint add-source-hint">
-                    {sourcePath ? fileStem(sourcePath) : preferTouch ? "Выберите из галереи" : "Файл с диска"}
-                  </p>
-                )}
+                ) : sourcePath ? (
+                  <p className="hint add-source-hint">{fileStem(sourcePath)}</p>
+                ) : null}
               </div>
 
               <button
@@ -370,7 +409,7 @@ export function AddDialog({
 
             <div className="add-fields">
               <section className="add-sheet">
-                <label className="add-field">
+                <label className="add-field span">
                   <span className="editor-label">Название</span>
                   <input
                     className="add-title"
@@ -401,9 +440,61 @@ export function AddDialog({
                     />
                   </label>
                 </div>
+                {usesAuthor(category, subcategory) && (
+                  <label className="add-field span">
+                    <span className="editor-label">Автор</span>
+                    <input
+                      value={author}
+                      onChange={(event) => setAuthor(event.target.value)}
+                      placeholder="Кто написал"
+                    />
+                  </label>
+                )}
+                {(usesDirector(category, subcategory) || usesStudio(category, subcategory)) && (
+                  <div className="add-pair even">
+                    {usesDirector(category, subcategory) && (
+                      <label className="add-field">
+                        <span className="editor-label">Режиссёр</span>
+                        <input
+                          value={director}
+                          onChange={(event) => setDirector(event.target.value)}
+                          placeholder="Кто снял"
+                        />
+                      </label>
+                    )}
+                    {usesStudio(category, subcategory) && (
+                      <label className="add-field">
+                        <span className="editor-label">Студия</span>
+                        <input
+                          value={studio}
+                          onChange={(event) => setStudio(event.target.value)}
+                          placeholder="Кто выпустил"
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
                 {category === "игры" && (
                   <>
-                    <label className="add-field">
+                    <div className="add-pair even">
+                      <label className="add-field">
+                        <span className="editor-label">Разработчик</span>
+                        <input
+                          value={developer}
+                          onChange={(event) => setDeveloper(event.target.value)}
+                          placeholder="Кто сделал"
+                        />
+                      </label>
+                      <label className="add-field">
+                        <span className="editor-label">Издатель</span>
+                        <input
+                          value={publisher}
+                          onChange={(event) => setPublisher(event.target.value)}
+                          placeholder="Кто издал"
+                        />
+                      </label>
+                    </div>
+                    <label className="add-field span">
                       <span className="editor-label">Время прохождения</span>
                       <input
                         value={playtime}
@@ -419,6 +510,34 @@ export function AddDialog({
                       />
                       <span>NTFS</span>
                     </label>
+                  </>
+                )}
+                {usesFranchise(category, subcategory) && (
+                  <>
+                    <label className="add-field span">
+                      <span className="editor-label">Франшиза</span>
+                      <input
+                        value={franchise}
+                        list="film-franchises"
+                        onChange={(event) => setFranchise(event.target.value)}
+                        placeholder="Например Марвел"
+                      />
+                    </label>
+                    <datalist id="film-franchises">
+                      {franchises.map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                    {usesCinema(category, subcategory) && (
+                      <label className="add-check">
+                        <input
+                          type="checkbox"
+                          checked={cinema}
+                          onChange={(event) => setCinema(event.target.checked)}
+                        />
+                        <span>Кинотеатр</span>
+                      </label>
+                    )}
                   </>
                 )}
               </section>

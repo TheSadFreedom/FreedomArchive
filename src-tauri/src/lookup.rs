@@ -13,7 +13,7 @@ pub fn media_frame(category: &str, subcategory: Option<&str>, title: &str) -> Op
         return None;
     }
     let source = match category {
-        "планы" | "ожидание" | "пересмотр" | "брошено" => match subcategory.unwrap_or("").trim() {
+        "планы" | "ожидание" | "анонс" | "пересмотр" | "брошено" => match subcategory.unwrap_or("").trim() {
             "аниме" => "аниме",
             "фильмы" | "сериалы" | "мультфильмы" | "мультсериалы" => "кино",
             _ => return None,
@@ -156,7 +156,7 @@ pub fn lookup(category: &str, subcategory: Option<&str>, title: &str) -> Result<
         return Err("слишком длинное название для поиска".into());
     }
     let source = match category {
-        "планы" | "ожидание" | "пересмотр" | "брошено" => match subcategory.unwrap_or("").trim() {
+        "планы" | "ожидание" | "анонс" | "пересмотр" | "брошено" => match subcategory.unwrap_or("").trim() {
             "аниме" => "аниме",
             "фильмы" | "сериалы" | "мультфильмы" | "мультсериалы" => "кино",
             "книги" => "книги",

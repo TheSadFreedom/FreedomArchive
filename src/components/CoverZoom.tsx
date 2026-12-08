@@ -11,6 +11,11 @@ type CoverZoomProps = {
 export function CoverZoom({ entry, onClose }: CoverZoomProps) {
   const title = displayTitle(entry.title);
   const alt = entry.fields.altTitle?.trim() ?? "";
+  const author = entry.fields.author?.trim() ?? "";
+  const director = entry.fields.director?.trim() ?? "";
+  const developer = entry.fields.developer?.trim() ?? "";
+  const publisher = entry.fields.publisher?.trim() ?? "";
+  const studio = entry.fields.studio?.trim() ?? "";
   const released = entry.fields.released?.trim() ?? "";
 
   useEffect(() => {
@@ -40,6 +45,11 @@ export function CoverZoom({ entry, onClose }: CoverZoomProps) {
         />
         <span className="cover-zoom-info">
           <span className="cover-zoom-title">{title}</span>
+          {author ? <span className="cover-zoom-alt">{author}</span> : null}
+          {director ? <span className="cover-zoom-alt">{director}</span> : null}
+          {developer ? <span className="cover-zoom-alt">{developer}</span> : null}
+          {publisher ? <span className="cover-zoom-alt">{publisher}</span> : null}
+          {studio ? <span className="cover-zoom-alt">{studio}</span> : null}
           {alt ? <span className="cover-zoom-alt">{alt}</span> : null}
           {released ? <span className="cover-zoom-date">{released}</span> : null}
         </span>

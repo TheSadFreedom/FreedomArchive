@@ -11,6 +11,10 @@ import {
   GAME_TIER_F,
   isGameNtfs,
   placement,
+  usesCinema,
+  usesFranchise,
+  filmFranchise,
+  isCinema,
   usesRating,
   usesTier,
   type FieldDef,
@@ -33,8 +37,9 @@ const hints: Record<string, string> = {
 };
 
 const plainFields = new Set(["genre", "themes", "theme", "summary"]);
-const animeListKeys = new Set(["director", "franchise", "studio", "country"]);
-const queueShelves = new Set(["планы", "ожидание", "пересмотр", "брошено"]);
+const animeListKeys = new Set(["country"]);
+const pairedFields = new Set(["author", "director", "studio", "released", "developer", "publisher", "playtime"]);
+const queueShelves = new Set(["планы", "ожидание", "анонс", "пересмотр", "брошено"]);
 
 type ListMode = "single" | "comma" | "lines";
 
@@ -211,7 +216,7 @@ function FieldControl({
   );
 
   return (
-    <div className={["editor-field", field.kind === "textarea" || roomy ? "wide" : "", roomy ? "roomy" : ""].filter(Boolean).join(" ")}>
+    <div className={["editor-field", pairedFields.has(field.key) ? "pair" : "", field.kind === "textarea" || roomy ? "wide" : "", roomy ? "roomy" : ""].filter(Boolean).join(" ")}>
       <span className="editor-label">
         {field.label}
         {hint && <span className="field-hint">{hint}</span>}
@@ -329,11 +334,23 @@ export function CardDialog({ entry, entries, onClose, onSaved, onDeleted }: Card
         return next;
       });
     }
+    setFields((currentFields) => {
+      const next = { ...currentFields };
+      if (!usesCinema(id, nextSub)) delete next.cinema;
+      if (!usesFranchise(id, nextSub)) delete next.franchise;
+      return next;
+    });
   }
 
   function chooseSubcategory(id: string) {
     setSubcategory(id);
     if (category === "игры" && id === GAME_DROPPED_SUB) setRating(GAME_TIER_F);
+    setFields((currentFields) => {
+      const next = { ...currentFields };
+      if (!usesCinema(category, id)) delete next.cinema;
+      if (!usesFranchise(category, id)) delete next.franchise;
+      return next;
+    });
   }
 
   function chooseTier(value: number) {
@@ -389,6 +406,8 @@ export function CardDialog({ entry, entries, onClose, onSaved, onDeleted }: Card
       if (category === "игры") {
         payload.ntfs = isGameNtfs(fields) ? "1" : "";
       }
+      if (usesFranchise(category, nextSub)) payload.franchise = filmFranchise(fields);
+      if (usesCinema(category, nextSub)) payload.cinema = isCinema(fields) ? "1" : "";
       await updateCard(relativePath, payload);
       await onSaved(relativePath);
     } catch (caught) {
@@ -536,6 +555,44 @@ export function CardDialog({ entry, entries, onClose, onSaved, onDeleted }: Card
                 />
                 <span>NTFS</span>
               </label>
+            )}
+            {usesFranchise(category, subcategory) && (
+              <>
+                <label>
+                  <span className="editor-label">Франшиза</span>
+                  <input
+                    value={fields.franchise ?? ""}
+                    list="film-franchises-edit"
+                    onChange={(event) =>
+                      setFields((currentFields) => ({
+                        ...currentFields,
+                        franchise: event.target.value,
+                      }))
+                    }
+                    placeholder="Например Марвел"
+                  />
+                </label>
+                <datalist id="film-franchises-edit">
+                  {(known.whole.franchise ?? []).map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+                {usesCinema(category, subcategory) && (
+                  <label className="add-check">
+                    <input
+                      type="checkbox"
+                      checked={isCinema(fields)}
+                      onChange={(event) =>
+                        setFields((currentFields) => ({
+                          ...currentFields,
+                          cinema: event.target.checked ? "1" : "",
+                        }))
+                      }
+                    />
+                    <span>Кинотеатр</span>
+                  </label>
+                )}
+              </>
             )}
 
             {(!focused || category === "игры") && (

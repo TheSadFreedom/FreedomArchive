@@ -10,11 +10,20 @@ import { HomeDrift } from "./components/HomeDrift";
 import {
   categories,
   categoryById,
+  FILM_SUB,
+  TOON_FILM_SUB,
+  filmFranchise,
+  isCinema,
   isGameNtfs,
+  ratingLabel,
+  tierLabel,
   tierOf,
+  inFranchiseShelf,
+  usesCinema,
   usesRating,
   usesScore,
   usesTier,
+  type Category,
   type NtfsFilter,
 } from "./schema/categories";
 import {
@@ -27,7 +36,241 @@ import type { Entry } from "./types";
 import { displayTitle, releaseYear } from "./title";
 import "./App.css";
 
-const bottomMenu = new Set(["планы", "ожидание", "пересмотр", "брошено"]);
+const bottomMenu = new Set(["планы", "ожидание", "анонс", "пересмотр", "брошено"]);
+const CINEMA_VIEW = "кинотеатр";
+const NTFS_VIEW = "ntfs";
+const FRANCHISE_PREFIX = "franchise:";
+
+type FranchiseShelf = { key: string; name: string; count: number };
+
+function franchiseKey(name: string): string {
+  return name.trim().toLocaleLowerCase("ru");
+}
+
+function CategoryTree({
+  items,
+  tail,
+  currentId,
+  currentSub,
+  expandedId,
+  counts,
+  shelfCounts,
+  cinemaCounts,
+  cinemaActive,
+  ntfsCount,
+  ntfsActive,
+  franchises,
+  franchiseActive,
+  homeCount,
+  onHome,
+  onCategory,
+  onToggle,
+  onSub,
+  onCinema,
+  onNtfs,
+  onFranchise,
+}: {
+  items: Category[];
+  tail: Category[];
+  currentId?: string;
+  currentSub: string | null;
+  expandedId: string | null;
+  counts: Map<string, number>;
+  shelfCounts: Map<string, number>;
+  cinemaCounts: Map<string, number>;
+  cinemaActive: boolean;
+  ntfsCount: number;
+  ntfsActive: boolean;
+  franchises: Map<string, FranchiseShelf[]>;
+  franchiseActive: string | null;
+  homeCount: number;
+  onHome: () => void;
+  onCategory: (id: string) => void;
+  onToggle: (id: string) => void;
+  onSub: (id: string, sub: string) => void;
+  onCinema: (id: string) => void;
+  onNtfs: (id: string) => void;
+  onFranchise: (id: string, key: string) => void;
+}) {
+  const [franchiseOpen, setFranchiseOpen] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!currentId || !franchiseActive) return;
+    setFranchiseOpen((current) => {
+      if (current.has(currentId)) return current;
+      const next = new Set(current);
+      next.add(currentId);
+      return next;
+    });
+  }, [currentId, franchiseActive]);
+
+  function toggleFranchiseFolder(categoryId: string) {
+    setFranchiseOpen((current) => {
+      const next = new Set(current);
+      if (next.has(categoryId)) next.delete(categoryId);
+      else next.add(categoryId);
+      return next;
+    });
+  }
+
+  function branch(item: Category) {
+    const subs = item.subcategories ?? [];
+    const open = expandedId === item.id;
+    const selected = item.id === currentId;
+    return (
+      <div key={item.id} className="nav-branch">
+        <div className={selected ? "nav-menu-item on" : "nav-menu-item"}>
+          <button type="button" className="nav-menu-main" onClick={() => onCategory(item.id)}>
+            <CategoryIcon id={item.id} />
+            <span className="nav-menu-label">{item.title}</span>
+            <span className="nav-menu-qty">{counts.get(item.id) ?? 0}</span>
+          </button>
+          {subs.length > 0 && (
+            <button
+              type="button"
+              className={open ? "nav-chevron on" : "nav-chevron"}
+              aria-expanded={open}
+              aria-label={`Подкатегории: ${item.title}`}
+              onClick={() => onToggle(item.id)}
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path fill="currentColor" d="M8.2 9.2 12 13l3.8-3.8 1.3 1.3L12 15.6 6.9 10.5l1.3-1.3Z" />
+              </svg>
+            </button>
+          )}
+        </div>
+        {open && subs.length > 0 && (
+          <div className="nav-subs">
+            {subs.map((sub) => {
+              const on = selected && currentSub === sub.id;
+              return (
+                <div key={sub.id} className="nav-sub-group">
+                  <button
+                    type="button"
+                    className={on ? "nav-sub on" : "nav-sub"}
+                    onClick={() => onSub(item.id, sub.id)}
+                  >
+                    <span className="nav-menu-label">{sub.title}</span>
+                    <span className="nav-menu-qty">{shelfCounts.get(`${item.id}\0${sub.id}`) ?? 0}</span>
+                  </button>
+                  {usesCinema(item.id, sub.id) && (
+                    <button
+                      type="button"
+                      className={selected && cinemaActive ? "nav-sub on" : "nav-sub"}
+                      onClick={() => onCinema(item.id)}
+                    >
+                      <span className="nav-menu-label">Кинотеатр</span>
+                      <span className="nav-menu-qty">{cinemaCounts.get(item.id) ?? 0}</span>
+                    </button>
+                  )}
+                  {sub.id === FILM_SUB && item.id !== "кино" && item.id !== "аниме" && (
+                    <FranchiseFolder
+                      categoryId={item.id}
+                      shelves={franchises.get(item.id) ?? []}
+                      selected={selected}
+                      franchiseActive={franchiseActive}
+                      open={franchiseOpen.has(item.id)}
+                      onToggle={toggleFranchiseFolder}
+                      onFranchise={onFranchise}
+                    />
+                  )}
+                </div>
+              );
+            })}
+            {(item.id === "кино" || item.id === "аниме") && (
+              <FranchiseFolder
+                categoryId={item.id}
+                shelves={franchises.get(item.id) ?? []}
+                selected={selected}
+                franchiseActive={franchiseActive}
+                open={franchiseOpen.has(item.id)}
+                onToggle={toggleFranchiseFolder}
+                onFranchise={onFranchise}
+              />
+            )}
+            {item.id === "игры" && (
+              <button
+                type="button"
+                className={selected && ntfsActive ? "nav-sub on" : "nav-sub"}
+                onClick={() => onNtfs(item.id)}
+              >
+                <span className="nav-menu-label">NTFS</span>
+                <span className="nav-menu-qty">{ntfsCount}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className={currentId ? "nav-menu-item" : "nav-menu-item on"}
+        onClick={onHome}
+      >
+        <HomeIcon />
+        <span className="nav-menu-label">Главная</span>
+        <span className="nav-menu-qty">{homeCount}</span>
+      </button>
+      {items.map(branch)}
+      {tail.length > 0 && <hr className="nav-menu-sep" />}
+      {tail.map(branch)}
+    </>
+  );
+}
+
+function FranchiseFolder({
+  categoryId,
+  shelves,
+  selected,
+  franchiseActive,
+  open,
+  onToggle,
+  onFranchise,
+}: {
+  categoryId: string;
+  shelves: FranchiseShelf[];
+  selected: boolean;
+  franchiseActive: string | null;
+  open: boolean;
+  onToggle: (categoryId: string) => void;
+  onFranchise: (id: string, key: string) => void;
+}) {
+  if (shelves.length === 0) return null;
+  const total = shelves.reduce((sum, shelf) => sum + shelf.count, 0);
+  const active = selected && franchiseActive !== null;
+  return (
+    <div className="nav-franchise">
+      <button
+        type="button"
+        className={active ? "nav-sub on" : "nav-sub"}
+        aria-expanded={open}
+        onClick={() => onToggle(categoryId)}
+      >
+        <span className="nav-menu-label">Франшиза</span>
+        <span className="nav-menu-qty">{total}</span>
+      </button>
+      {open && (
+        <div className="nav-franchises">
+          {shelves.map((shelf) => (
+            <button
+              key={shelf.key}
+              type="button"
+              className={selected && franchiseActive === shelf.key ? "nav-sub on" : "nav-sub"}
+              onClick={() => onFranchise(categoryId, shelf.key)}
+            >
+              <span className="nav-menu-label">{shelf.name}</span>
+              <span className="nav-menu-qty">{shelf.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function recordsLabel(count: number): string {
   const mod10 = count % 10;
@@ -50,6 +293,8 @@ export default function App() {
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [railOpen, setRailOpen] = useState(true);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -60,7 +305,7 @@ export default function App() {
   const [subcategory, setSubcategory] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("title");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
-  const [ntfsFilter, setNtfsFilter] = useState<NtfsFilter>("on");
+  const [ntfsFilter, setNtfsFilter] = useState<NtfsFilter>("off");
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
   const reload = useCallback(async (nextPath?: string) => {
@@ -141,13 +386,25 @@ export default function App() {
 
   const current = categoryId ? categoryById(categoryId) : undefined;
   const subs = current?.subcategories ?? [];
+  const cinemaView = subcategory === CINEMA_VIEW;
+  const ntfsView = subcategory === NTFS_VIEW;
+  const franchiseActive = subcategory.startsWith(FRANCHISE_PREFIX)
+    ? subcategory.slice(FRANCHISE_PREFIX.length)
+    : null;
+  const franchiseView = franchiseActive !== null;
   const filterSub =
-    subs.length === 0
+    cinemaView || ntfsView || franchiseView || subs.length === 0
       ? null
       : subs.some((item) => item.id === subcategory)
         ? subcategory
-        : subs[0].id;
-  const addSub = filterSub ?? undefined;
+        : null;
+  const addSub = cinemaView
+    ? current?.id === "мульт"
+      ? TOON_FILM_SUB
+      : FILM_SUB
+    : franchiseView
+      ? FILM_SUB
+      : filterSub ?? subs[0]?.id;
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -157,33 +414,94 @@ export default function App() {
     return map;
   }, [entries]);
 
+  const shelfCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of entries) {
+      const key = `${entry.category}\0${entry.subcategory ?? ""}`;
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+    return map;
+  }, [entries]);
+
+  const cinemaCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of entries) {
+      if (!usesCinema(entry.category, entry.subcategory) || !isCinema(entry.fields)) continue;
+      map.set(entry.category, (map.get(entry.category) ?? 0) + 1);
+    }
+    return map;
+  }, [entries]);
+
+  const ntfsCount = useMemo(
+    () => entries.filter((entry) => entry.category === "игры" && isGameNtfs(entry.fields)).length,
+    [entries],
+  );
+
+  const franchises = useMemo(() => {
+    const grouped = new Map<string, Map<string, FranchiseShelf>>();
+    for (const entry of entries) {
+      if (!inFranchiseShelf(entry.category, entry.subcategory)) continue;
+      const name = filmFranchise(entry.fields);
+      const key = franchiseKey(name);
+      if (!key) continue;
+      let bucket = grouped.get(entry.category);
+      if (!bucket) {
+        bucket = new Map();
+        grouped.set(entry.category, bucket);
+      }
+      const found = bucket.get(key);
+      if (found) found.count += 1;
+      else bucket.set(key, { key, name, count: 1 });
+    }
+    const result = new Map<string, FranchiseShelf[]>();
+    for (const [category, bucket] of grouped) {
+      result.set(
+        category,
+        [...bucket.values()].sort((left, right) => left.name.localeCompare(right.name, "ru")),
+      );
+    }
+    return result;
+  }, [entries]);
+
+  const franchiseNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const shelves of franchises.values()) {
+      for (const shelf of shelves) names.set(shelf.key, shelf.name);
+    }
+    return [...names.values()].sort((left, right) => left.localeCompare(right, "ru"));
+  }, [franchises]);
+
+  const activeFranchise =
+    franchiseActive === null
+      ? ""
+      : (franchises.get(current?.id ?? "") ?? []).find((shelf) => shelf.key === franchiseActive)?.name ??
+        franchiseActive;
+
   const categoryEntries = useMemo(() => {
     if (!current) return [];
     let list = entries.filter((entry) => entry.category === current.id);
-    if (current.id === "игры" && ntfsFilter !== "on") {
-      list = list.filter((entry) => {
-        const flagged = isGameNtfs(entry.fields);
-        return ntfsFilter === "only" ? flagged : !flagged;
-      });
+    if (current.id === "игры" && !ntfsView && ntfsFilter === "off") {
+      list = list.filter((entry) => !isGameNtfs(entry.fields));
     }
     return list;
-  }, [entries, current, ntfsFilter]);
-
-  const subCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const entry of categoryEntries) {
-      const id = entry.subcategory ?? "";
-      map.set(id, (map.get(id) ?? 0) + 1);
-    }
-    return map;
-  }, [categoryEntries]);
+  }, [entries, current, ntfsFilter, ntfsView]);
 
   const pageEntries = useMemo(() => {
-    const filtered = filterSub
-      ? categoryEntries.filter((entry) => entry.subcategory === filterSub)
-      : categoryEntries;
+    const filtered = cinemaView
+      ? categoryEntries.filter((entry) => usesCinema(entry.category, entry.subcategory) && isCinema(entry.fields))
+      : franchiseView
+        ? categoryEntries.filter(
+            (entry) =>
+              inFranchiseShelf(entry.category, entry.subcategory) &&
+              franchiseKey(filmFranchise(entry.fields)) === franchiseActive,
+          )
+        : ntfsView
+          ? categoryEntries.filter((entry) => isGameNtfs(entry.fields))
+          : filterSub
+            ? categoryEntries.filter((entry) => entry.subcategory === filterSub)
+            : categoryEntries;
     return filtered.slice().sort((left, right) => compareEntries(left, right, sortKey, sortDir));
-  }, [categoryEntries, filterSub, sortKey, sortDir]);
+  }, [categoryEntries, filterSub, cinemaView, franchiseView, franchiseActive, ntfsView, sortKey, sortDir]);
 
   const catalogNeedle = catalogQuery.trim().toLocaleLowerCase("ru");
   const visibleEntries = useMemo(() => {
@@ -192,13 +510,85 @@ export default function App() {
       const shown = displayTitle(entry.title).toLocaleLowerCase("ru");
       const stored = entry.title.toLocaleLowerCase("ru");
       const alt = (entry.fields.altTitle ?? "").toLocaleLowerCase("ru");
+      const franchise = filmFranchise(entry.fields).toLocaleLowerCase("ru");
+      const author = (entry.fields.author ?? "").toLocaleLowerCase("ru");
+      const director = (entry.fields.director ?? "").toLocaleLowerCase("ru");
+      const developer = (entry.fields.developer ?? "").toLocaleLowerCase("ru");
+      const publisher = (entry.fields.publisher ?? "").toLocaleLowerCase("ru");
+      const studio = (entry.fields.studio ?? "").toLocaleLowerCase("ru");
       return (
         shown.includes(catalogNeedle) ||
         stored.includes(catalogNeedle) ||
-        alt.includes(catalogNeedle)
+        alt.includes(catalogNeedle) ||
+        franchise.includes(catalogNeedle) ||
+        author.includes(catalogNeedle) ||
+        director.includes(catalogNeedle) ||
+        developer.includes(catalogNeedle) ||
+        publisher.includes(catalogNeedle) ||
+        studio.includes(catalogNeedle)
       );
     });
   }, [pageEntries, catalogNeedle]);
+
+  const catalogBands = useMemo(() => {
+    if (!current || visibleEntries.length === 0) return null;
+
+    if (sortKey === "released") {
+      const bands: { key: string; label: string; entries: Entry[] }[] = [];
+      for (const entry of visibleEntries) {
+        const year = releaseYear(entry.fields.released?.trim() ?? "");
+        const key = year == null ? 0 : year;
+        const last = bands[bands.length - 1];
+        if (last && last.key === String(key)) {
+          last.entries.push(entry);
+          continue;
+        }
+        bands.push({
+          key: String(key),
+          label: year == null ? "без года" : String(year),
+          entries: [entry],
+        });
+      }
+      return bands;
+    }
+
+    const tiered = usesTier(current.id);
+    const byScore = sortKey === "rating";
+    if (!tiered && !byScore) return null;
+
+    if (tiered) {
+      const groups = new Map<number, Entry[]>();
+      for (const entry of visibleEntries) {
+        const list = groups.get(entry.rating);
+        if (list) list.push(entry);
+        else groups.set(entry.rating, [entry]);
+      }
+      const keys = [...groups.keys()].sort((left, right) => {
+        if (byScore && sortDir === "asc") return left - right;
+        return right - left;
+      });
+      return keys.map((key) => ({
+        key: `tier-${key}`,
+        label: tierLabel(key),
+        entries: groups.get(key) ?? [],
+      }));
+    }
+
+    const bands: { key: string; label: string; entries: Entry[] }[] = [];
+    for (const entry of visibleEntries) {
+      const last = bands[bands.length - 1];
+      if (last && last.key === String(entry.rating)) {
+        last.entries.push(entry);
+        continue;
+      }
+      bands.push({
+        key: String(entry.rating),
+        label: ratingLabel(entry.rating),
+        entries: [entry],
+      });
+    }
+    return bands;
+  }, [visibleEntries, sortKey, sortDir, current]);
 
   const showRatingSort = !current || usesScore(current.id);
   const sortOptions: { key: SortKey; label: string }[] = [
@@ -210,8 +600,7 @@ export default function App() {
   ];
   const activeSortLabel =
     sortOptions.find((item) => item.key === sortKey)?.label ?? "Название";
-  const ntfsShortLabel =
-    ntfsFilter === "off" ? "без NTFS" : ntfsFilter === "only" ? "только NTFS" : "NTFS";
+  const ntfsShortLabel = ntfsFilter === "off" ? "без NTFS" : "NTFS";
 
   useEffect(() => {
     if (!showRatingSort && sortKey === "rating") {
@@ -229,8 +618,13 @@ export default function App() {
     setSortDir(defaultSortDir(key));
   }
 
+  function chooseNtfs(mode: NtfsFilter) {
+    setNtfsFilter(mode);
+    if (subcategory === NTFS_VIEW) setSubcategory("");
+  }
+
   function cycleNtfs() {
-    setNtfsFilter((mode) => (mode === "on" ? "off" : mode === "off" ? "only" : "on"));
+    chooseNtfs(ntfsFilter === "on" ? "off" : "on");
   }
 
   function onCatalogSwipeStart(event: TouchEvent<HTMLElement>) {
@@ -255,14 +649,6 @@ export default function App() {
     if (next !== index) setSubcategory(subs[next].id);
   }
 
-  useEffect(() => {
-    if (!filterSub) return;
-    const node = document.querySelector<HTMLElement>(
-      `.catalog-tab[aria-selected="true"], .catalog-subs .place-sub.on`,
-    );
-    node?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-  }, [filterSub, categoryId]);
-
   const homeNeedle = homeQuery.trim().toLocaleLowerCase("ru");
   const homeResults = useMemo(() => {
     if (!homeNeedle) return [];
@@ -271,7 +657,21 @@ export default function App() {
         const shown = displayTitle(entry.title).toLocaleLowerCase("ru");
         const stored = entry.title.toLocaleLowerCase("ru");
         const alt = (entry.fields.altTitle ?? "").toLocaleLowerCase("ru");
-        return shown.includes(homeNeedle) || stored.includes(homeNeedle) || alt.includes(homeNeedle);
+        const author = (entry.fields.author ?? "").toLocaleLowerCase("ru");
+        const director = (entry.fields.director ?? "").toLocaleLowerCase("ru");
+        const developer = (entry.fields.developer ?? "").toLocaleLowerCase("ru");
+        const publisher = (entry.fields.publisher ?? "").toLocaleLowerCase("ru");
+        const studio = (entry.fields.studio ?? "").toLocaleLowerCase("ru");
+        return (
+          shown.includes(homeNeedle) ||
+          stored.includes(homeNeedle) ||
+          alt.includes(homeNeedle) ||
+          author.includes(homeNeedle) ||
+          director.includes(homeNeedle) ||
+          developer.includes(homeNeedle) ||
+          publisher.includes(homeNeedle) ||
+          studio.includes(homeNeedle)
+        );
       })
       .sort(byTitle);
   }, [entries, homeNeedle]);
@@ -311,14 +711,47 @@ export default function App() {
     setSortMenuOpen(false);
     setEditing(false);
     setSelectedPath(null);
+    setExpandedId(null);
     setNavOpen(false);
+  }
+
+  function toggleExpanded(id: string) {
+    setExpandedId((value) => (value === id ? null : id));
+  }
+
+  function openSubcategory(id: string, sub: string) {
+    setExpandedId(id);
+    if (categoryId !== id) openCategory(id);
+    else setNavOpen(false);
+    setSubcategory(sub);
+  }
+
+  function openCinema(id: string) {
+    setExpandedId(id);
+    if (categoryId !== id) openCategory(id);
+    else setNavOpen(false);
+    setSubcategory(CINEMA_VIEW);
+  }
+
+  function openNtfs(id: string) {
+    setExpandedId(id);
+    if (categoryId !== id) openCategory(id);
+    else setNavOpen(false);
+    setSubcategory(NTFS_VIEW);
+  }
+
+  function openFranchise(id: string, key: string) {
+    setExpandedId(id);
+    if (categoryId !== id) openCategory(id);
+    else setNavOpen(false);
+    setSubcategory(`${FRANCHISE_PREFIX}${key}`);
   }
 
   function openCategory(id: string) {
     setCategoryId(id);
     setCatalogQuery("");
     setSortMenuOpen(false);
-    setSubcategory(categoryById(id)?.subcategories?.[0]?.id ?? "");
+    setSubcategory("");
     if (usesScore(id)) {
       setSortKey("rating");
       setSortDir("desc");
@@ -328,6 +761,7 @@ export default function App() {
     }
     setEditing(false);
     setSelectedPath(null);
+    setExpandedId(id);
     setNavOpen(false);
   }
 
@@ -352,7 +786,13 @@ export default function App() {
     const tier = tiered ? tierOf(entry.rating) : null;
     const scoreBit =
       rated && entry.rating > 0 ? String(entry.rating) : tier ? `Tier ${tier}` : null;
-    const subline = [year ? String(year) : null, scoreBit].filter(Boolean).join(" · ");
+    const author = entry.fields.author?.trim() ?? "";
+    const directorName = entry.fields.director?.trim() ?? "";
+    const developer = entry.fields.developer?.trim() ?? "";
+    const studioName = entry.fields.studio?.trim() ?? "";
+    const subline = [author || directorName || developer || studioName || null, year ? String(year) : null, scoreBit]
+      .filter(Boolean)
+      .join(" · ");
     return (
       <button
         type="button"
@@ -408,67 +848,45 @@ export default function App() {
 
   return (
     <div className="app">
-      <aside className="rail">
-        <nav className="rail-nav" role="tablist" aria-label="Категории">
-          <button
-            type="button"
-            role="tab"
-            id="tab-home"
-            className={current ? "rail-item" : "rail-item on"}
-            aria-selected={!current}
-            aria-controls="category-page"
-            title="Главная"
-            aria-label="Главная"
-            onClick={openHome}
-          >
-            <HomeIcon />
-          </button>
-          {categories
-            .filter((item) => !bottomMenu.has(item.id))
-            .map((item) => {
-              const count = counts.get(item.id) ?? 0;
-              const selectedTab = item.id === current?.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  id={`tab-${item.id}`}
-                  className={selectedTab ? "rail-item on" : "rail-item"}
-                  aria-selected={selectedTab}
-                  aria-controls="category-page"
-                  title={item.title}
-                  aria-label={`${item.title}, ${count}`}
-                  onClick={() => openCategory(item.id)}
-                >
-                  <CategoryIcon id={item.id} />
-                </button>
-              );
-            })}
-          <div className="rail-tail">
-            {categories
-              .filter((item) => bottomMenu.has(item.id))
-              .map((item) => {
-                const count = counts.get(item.id) ?? 0;
-                const selectedTab = item.id === current?.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    id={`tab-${item.id}`}
-                    className={selectedTab ? "rail-item on" : "rail-item"}
-                    aria-selected={selectedTab}
-                    aria-controls="category-page"
-                    title={item.title}
-                    aria-label={`${item.title}, ${count}`}
-                    onClick={() => openCategory(item.id)}
-                  >
-                    <CategoryIcon id={item.id} />
-                  </button>
-                );
-              })}
-          </div>
+      <aside className={railOpen ? "rail" : "rail collapsed"}>
+        <button
+          type="button"
+          className="rail-toggle"
+          aria-label={railOpen ? "Свернуть меню" : "Развернуть меню"}
+          aria-expanded={railOpen}
+          onClick={() => setRailOpen((open) => !open)}
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M4.5 6.75h15v1.8h-15v-1.8Zm0 4.35h15v1.8h-15v-1.8Zm0 4.35h15v1.8h-15v-1.8Z"
+            />
+          </svg>
+        </button>
+        <nav className="rail-nav" aria-label="Категории">
+          <CategoryTree
+            items={mainCategories}
+            tail={tailCategories}
+            currentId={current?.id}
+            currentSub={filterSub}
+            expandedId={expandedId}
+            counts={counts}
+            shelfCounts={shelfCounts}
+            cinemaCounts={cinemaCounts}
+            cinemaActive={cinemaView}
+            ntfsCount={ntfsCount}
+            ntfsActive={ntfsView}
+            franchises={franchises}
+            franchiseActive={current?.id ? franchiseActive : null}
+            homeCount={entries.length}
+            onHome={openHome}
+            onCategory={openCategory}
+            onToggle={toggleExpanded}
+            onSub={openSubcategory}
+            onCinema={openCinema}
+            onNtfs={openNtfs}
+            onFranchise={openFranchise}
+          />
         </nav>
       </aside>
 
@@ -478,11 +896,12 @@ export default function App() {
             <div className="title-row topbar-desktop">
               <h1>{current.title}</h1>
               <p className="brand">
-                {`${pageEntries.length} ${recordsLabel(pageEntries.length)}`}
+                {`${visibleEntries.length} ${recordsLabel(visibleEntries.length)}`}
               </p>
             </div>
 
-            <label className="catalog-search topbar-mobile">
+            <div className="catalog-head">
+            <label className="catalog-search">
               <svg className="catalog-search-loupe" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="10.2" cy="10.2" r="5.7" fill="none" stroke="currentColor" strokeWidth="1.8" />
                 <path
@@ -500,23 +919,6 @@ export default function App() {
                 aria-label={`Поиск в ${current.title}`}
               />
             </label>
-
-            {subs.length > 0 && (
-              <div className="catalog-tabs topbar-mobile" role="tablist" aria-label="Подкатегория">
-                {subs.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    className={filterSub === item.id ? "catalog-tab on" : "catalog-tab"}
-                    aria-selected={filterSub === item.id}
-                    onClick={() => setSubcategory(item.id)}
-                  >
-                    {item.title}
-                  </button>
-                ))}
-              </div>
-            )}
 
             <div className="catalog-toolbar topbar-mobile">
               <span className="catalog-toolbar-count">{`${visibleEntries.length} всего`}</span>
@@ -579,30 +981,12 @@ export default function App() {
             </div>
 
             <div className="catalog-tools topbar-desktop">
-              {subs.length > 0 && (
-                <div className="place-subs catalog-subs" role="tablist" aria-label="Подкатегория">
-                  {subs.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="tab"
-                      className={filterSub === item.id ? "place-sub on" : "place-sub"}
-                      aria-selected={filterSub === item.id}
-                      onClick={() => setSubcategory(item.id)}
-                    >
-                      {item.title}
-                      <span className="catalog-sub-qty">{subCounts.get(item.id) ?? 0}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
               {current.id === "игры" && (
                 <div className="catalog-sort catalog-ntfs" role="group" aria-label="Показывать NTFS">
                   {(
                     [
                       ["on", "NTFS вкл", "Вкл"],
                       ["off", "NTFS выкл", "Выкл"],
-                      ["only", "только NTFS", "Только"],
                     ] as const
                   ).map(([mode, full, short]) => (
                     <button
@@ -611,7 +995,7 @@ export default function App() {
                       className={ntfsFilter === mode ? "catalog-sort-btn on" : "catalog-sort-btn"}
                       aria-pressed={ntfsFilter === mode}
                       aria-label={full}
-                      onClick={() => setNtfsFilter(mode)}
+                      onClick={() => chooseNtfs(mode)}
                     >
                       <span className="catalog-label-full">{full}</span>
                       <span className="catalog-label-short">{short}</span>
@@ -636,6 +1020,7 @@ export default function App() {
                   );
                 })}
               </div>
+            </div>
             </div>
           </header>
         )}
@@ -709,11 +1094,42 @@ export default function App() {
               {loading ? (
                 <p className="empty-state">Открываю полку…</p>
               ) : visibleEntries.length > 0 ? (
-                <ul className="grid">
-                  {visibleEntries.map((entry) => (
-                    <li key={entry.relativePath}>{posterCard(entry, { menu: true })}</li>
-                  ))}
-                </ul>
+                catalogBands ? (
+                  <div className="rating-bands">
+                    {catalogBands.map((band) => (
+                      <section key={band.key} className="rating-band" aria-label={band.label}>
+                        <h3 className="rating-band-label">{band.label}</h3>
+                        <ul className="grid">
+                          {band.entries.map((entry) => (
+                            <li key={entry.relativePath}>
+                              {posterCard(entry, {
+                                menu: true,
+                                place:
+                                  franchiseView || (!filterSub && !cinemaView)
+                                    ? subs.find((item) => item.id === entry.subcategory)?.title
+                                    : undefined,
+                              })}
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
+                ) : (
+                  <ul className="grid">
+                    {visibleEntries.map((entry) => (
+                      <li key={entry.relativePath}>
+                        {posterCard(entry, {
+                          menu: true,
+                          place:
+                            franchiseView || (!filterSub && !cinemaView)
+                              ? subs.find((item) => item.id === entry.subcategory)?.title
+                              : undefined,
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                )
               ) : catalogNeedle ? (
                 <p className="empty-state">Ничего не найдено</p>
               ) : null}
@@ -769,13 +1185,19 @@ export default function App() {
         )}
         {adding && (
           <AddDialog
-            key={current ? `${current.id}:${addSub ?? "none"}` : "home"}
+            key={current ? `${current.id}:${cinemaView ? CINEMA_VIEW : ntfsView ? NTFS_VIEW : franchiseView ? subcategory : (addSub ?? "none")}` : "home"}
             initialCategory={current?.id ?? categories[0].id}
             initialSubcategory={current ? addSub : undefined}
+            initialCinema={cinemaView}
+            initialNtfs={ntfsView}
+            initialFranchise={franchiseView ? activeFranchise : ""}
+            franchises={franchiseNames}
             onClose={() => setAdding(false)}
             onAdded={async (entry) => {
               setCategoryId(entry.category);
-              setSubcategory(entry.subcategory ?? "");
+              if (subcategory !== CINEMA_VIEW && subcategory !== NTFS_VIEW && !subcategory.startsWith(FRANCHISE_PREFIX)) {
+                setSubcategory(entry.subcategory ?? "");
+              }
               await afterChange(entry.relativePath);
               setAdding(false);
               setEditing(false);
@@ -809,51 +1231,29 @@ export default function App() {
       </div>
       {navOpen && (
         <div id="nav-menu" className="nav-menu" role="menu" aria-label="Категории">
-          <button
-            type="button"
-            role="menuitem"
-            className={current ? "nav-menu-item" : "nav-menu-item on"}
-            onClick={openHome}
-          >
-            <HomeIcon />
-            <span className="nav-menu-label">Главная</span>
-            <span className="nav-menu-qty">{entries.length}</span>
-          </button>
-          {mainCategories.map((item) => {
-            const count = counts.get(item.id) ?? 0;
-            const selected = item.id === current?.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="menuitem"
-                className={selected ? "nav-menu-item on" : "nav-menu-item"}
-                onClick={() => openCategory(item.id)}
-              >
-                <CategoryIcon id={item.id} />
-                <span className="nav-menu-label">{item.title}</span>
-                <span className="nav-menu-qty">{count}</span>
-              </button>
-            );
-          })}
-          {tailCategories.length > 0 && <hr className="nav-menu-sep" />}
-          {tailCategories.map((item) => {
-            const count = counts.get(item.id) ?? 0;
-            const selected = item.id === current?.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="menuitem"
-                className={selected ? "nav-menu-item on" : "nav-menu-item"}
-                onClick={() => openCategory(item.id)}
-              >
-                <CategoryIcon id={item.id} />
-                <span className="nav-menu-label">{item.title}</span>
-                <span className="nav-menu-qty">{count}</span>
-              </button>
-            );
-          })}
+          <CategoryTree
+            items={mainCategories}
+            tail={tailCategories}
+            currentId={current?.id}
+            currentSub={filterSub}
+            expandedId={expandedId}
+            counts={counts}
+            shelfCounts={shelfCounts}
+            cinemaCounts={cinemaCounts}
+            cinemaActive={cinemaView}
+            ntfsCount={ntfsCount}
+            ntfsActive={ntfsView}
+            franchises={franchises}
+            franchiseActive={current?.id ? franchiseActive : null}
+            homeCount={entries.length}
+            onHome={openHome}
+            onCategory={openCategory}
+            onToggle={toggleExpanded}
+            onSub={openSubcategory}
+            onCinema={openCinema}
+            onNtfs={openNtfs}
+            onFranchise={openFranchise}
+          />
         </div>
       )}
       <div className="corner-actions">

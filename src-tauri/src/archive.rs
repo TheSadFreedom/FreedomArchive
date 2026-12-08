@@ -76,6 +76,11 @@ const SHELVES: &[Shelf] = &[
         score: ScoreKind::None,
     },
     Shelf {
+        id: "анонс",
+        subs: QUEUE_SUBS,
+        score: ScoreKind::None,
+    },
+    Shelf {
         id: "пересмотр",
         subs: QUEUE_SUBS,
         score: ScoreKind::None,
@@ -1676,6 +1681,13 @@ mod tests {
         assert!(archive.root().join("ожидание/мультсериалы").is_dir());
         assert!(archive.root().join("ожидание/книги").is_dir());
         assert!(!archive.root().join("ожидание/книги/0").exists());
+        assert!(archive.root().join("анонс/аниме").is_dir());
+        assert!(archive.root().join("анонс/фильмы").is_dir());
+        assert!(archive.root().join("анонс/сериалы").is_dir());
+        assert!(archive.root().join("анонс/мультфильмы").is_dir());
+        assert!(archive.root().join("анонс/мультсериалы").is_dir());
+        assert!(archive.root().join("анонс/книги").is_dir());
+        assert!(!archive.root().join("анонс/книги/0").exists());
         for shelf in ["пересмотр", "брошено"] {
             for sub in ["аниме", "фильмы", "сериалы", "мультфильмы", "мультсериалы", "книги"] {
                 assert!(archive.root().join(shelf).join(sub).is_dir(), "{shelf}/{sub}");
